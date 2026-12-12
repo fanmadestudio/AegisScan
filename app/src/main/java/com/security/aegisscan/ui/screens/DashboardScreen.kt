@@ -3,6 +3,7 @@ package com.security.aegisscan.ui.screens
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -27,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Error
@@ -66,13 +68,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.security.aegisscan.SecurityReportActivity
 import com.security.aegisscan.data.model.CheckStatus
 import com.security.aegisscan.data.model.DeviceSecurityAudit
+import com.security.aegisscan.data.model.RiskLevel
 import com.security.aegisscan.data.model.ScannedApp
 import com.security.aegisscan.data.model.SecurityCheckItem
 import com.security.aegisscan.ui.components.AppIcon
@@ -99,11 +104,13 @@ fun DashboardScreen(
 ) {
     val scanState by viewModel.scanState.collectAsStateWithLifecycle()
     val summary by viewModel.summary.collectAsStateWithLifecycle()
+    val allApps by viewModel.apps.collectAsStateWithLifecycle()
     val apps by viewModel.filteredApps.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val whitelist by viewModel.whitelistedPackages.collectAsStateWithLifecycle()
     val deviceAudit by viewModel.deviceAudit.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     Scaffold(
         topBar = {
@@ -120,7 +127,41 @@ fun DashboardScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onOpenSettings) {
+                    IconButton(
+                        onClick = {
+                            val highRiskNames = ArrayList(
+                                allApps
+                                    .filter { it.riskLevel == RiskLevel.HIGH && it.packageName !in whitelist }
+                                    .map { it.appName }
+                            )
+                            val auditSummaryText = buildString {
+                                append("${deviceAudit.deviceModel} (${deviceAudit.androidVersion}, Patch ${deviceAudit.securityPatch}) — ")
+                                append("${deviceAudit.safeCount} aman, ${deviceAudit.warningCount} perhatian, ${deviceAudit.dangerCount} berisiko.")
+                            }
+                            Log.i(
+                                "AegisScan.Intent",
+                                "Launching Explicit Intent -> SecurityReportActivity (total=${summary.total}, high=${summary.high}, medium=${summary.medium}, low=${summary.low})"
+                            )
+                            val reportIntent = Intent(context, SecurityReportActivity::class.java).apply {
+                                putExtra(SecurityReportActivity.EXTRA_TOTAL_APPS, summary.total)
+                                putExtra(SecurityReportActivity.EXTRA_HIGH_RISK_COUNT, summary.high)
+                                putExtra(SecurityReportActivity.EXTRA_MEDIUM_RISK_COUNT, summary.medium)
+                                putExtra(SecurityReportActivity.EXTRA_LOW_RISK_COUNT, summary.low)
+                                putExtra(SecurityReportActivity.EXTRA_SIDELOADED_COUNT, summary.sideloaded)
+                                putExtra(SecurityReportActivity.EXTRA_HIDDEN_APPS_COUNT, summary.hidden)
+                                putExtra(SecurityReportActivity.EXTRA_DEVICE_AUDIT_SUMMARY, auditSummaryText)
+                                putStringArrayListExtra(SecurityReportActivity.EXTRA_HIGH_RISK_APP_NAMES, highRiskNames)
+                            }
+                            context.startActivity(reportIntent)
+                        },
+                        modifier = Modifier.testTag("btn_open_report")
+                    ) {
+                        Icon(Icons.Filled.Assessment, contentDescription = "Laporan Audit")
+                    }
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.testTag("btn_open_settings")
+                    ) {
                         Icon(Icons.Filled.Settings, contentDescription = "Pengaturan")
                     }
                 },
@@ -134,7 +175,8 @@ fun DashboardScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .testTag("list_scanned_apps"),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -156,7 +198,9 @@ fun DashboardScreen(
                     OutlinedTextField(
                         value = query,
                         onValueChange = viewModel::setQuery,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_search"),
                         placeholder = { Text("Cari aplikasi…") },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         trailingIcon = {
@@ -178,15 +222,26 @@ fun DashboardScreen(
                                 AppFilter.ALL -> summary.total
                                 AppFilter.HIGH -> summary.high
                                 AppFilter.MEDIUM -> summary.medium
+                                AppFilter.LOW -> summary.low
                                 AppFilter.SIDELOADED -> summary.sideloaded
                                 AppFilter.HIDDEN -> summary.hidden
                                 AppFilter.WHITELISTED -> summary.whitelisted
+                            }
+                            val chipTag = when (option) {
+                                AppFilter.ALL -> "chip_filter_all"
+                                AppFilter.HIGH -> "chip_filter_high"
+                                AppFilter.MEDIUM -> "chip_filter_medium"
+                                AppFilter.LOW -> "chip_filter_low"
+                                AppFilter.SIDELOADED -> "chip_filter_sideloaded"
+                                AppFilter.HIDDEN -> "chip_filter_hidden"
+                                AppFilter.WHITELISTED -> "chip_filter_whitelisted"
                             }
                             val label = if (summary.total > 0 && count > 0) "${option.label} ($count)" else option.label
                             FilterChip(
                                 selected = filter == option,
                                 onClick = { viewModel.setFilter(option) },
-                                label = { Text(label) }
+                                label = { Text(label) },
+                                modifier = Modifier.testTag(chipTag)
                             )
                         }
                     }
@@ -398,6 +453,7 @@ private fun DeviceCheckRow(item: SecurityCheckItem, context: Context) {
 }
 
 private fun openSystemAction(context: Context, action: String) {
+    Log.i("AegisScan.Intent", "Launching Implicit Intent -> $action")
     val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     try {
         context.startActivity(intent)
@@ -420,7 +476,8 @@ private fun ScanSection(scanState: ScanState, onStart: () -> Unit) {
             enabled = scanning == null,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp),
+                .height(54.dp)
+                .testTag("btn_scan"),
             shape = RoundedCornerShape(16.dp)
         ) {
             if (scanning != null) {

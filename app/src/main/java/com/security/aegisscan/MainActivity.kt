@@ -1,6 +1,7 @@
 package com.security.aegisscan
 
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -20,12 +21,17 @@ import com.security.aegisscan.ui.viewmodel.ScannerViewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Log.d(TAG_INTENT, "MainActivity launched (action=${intent?.action})")
         enableEdgeToEdge()
         setContent {
             AegisScanTheme {
                 AegisScanApp()
             }
         }
+    }
+
+    companion object {
+        private const val TAG_INTENT = "AegisScan.Intent"
     }
 }
 

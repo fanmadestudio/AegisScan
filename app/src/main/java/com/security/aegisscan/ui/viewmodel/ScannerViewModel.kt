@@ -44,6 +44,7 @@ enum class AppFilter(val label: String) {
     ALL("Semua"),
     HIGH("Tinggi"),
     MEDIUM("Sedang"),
+    LOW("Aman"),
     SIDELOADED("Sideloaded"),
     HIDDEN("Tersembunyi"),
     WHITELISTED("Whitelist")
@@ -53,6 +54,7 @@ data class ScanSummary(
     val total: Int = 0,
     val high: Int = 0,
     val medium: Int = 0,
+    val low: Int = 0,
     val sideloaded: Int = 0,
     val hidden: Int = 0,
     val whitelisted: Int = 0
@@ -109,6 +111,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 total = list.size,
                 high = active.count { it.riskLevel == RiskLevel.HIGH },
                 medium = active.count { it.riskLevel == RiskLevel.MEDIUM },
+                low = active.count { it.riskLevel == RiskLevel.LOW } + list.count { it.packageName in whitelist },
                 sideloaded = active.count { it.isSideloaded },
                 hidden = active.count { it.isHiddenApp && !it.isOemSigned },
                 whitelisted = list.count { it.packageName in whitelist }
@@ -127,6 +130,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
                 AppFilter.HIGH -> list.filter { it.riskLevel == RiskLevel.HIGH && it.packageName !in whitelist }
                 AppFilter.MEDIUM -> list.filter { it.riskLevel == RiskLevel.MEDIUM && it.packageName !in whitelist }
+                AppFilter.LOW -> list.filter { it.riskLevel == RiskLevel.LOW || it.packageName in whitelist }
                 AppFilter.SIDELOADED -> list.filter { it.isSideloaded && it.packageName !in whitelist }
                 AppFilter.HIDDEN -> list.filter { it.isHiddenApp && !it.isOemSigned }
                 AppFilter.WHITELISTED -> list.filter { it.packageName in whitelist }

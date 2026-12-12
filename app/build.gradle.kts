@@ -14,8 +14,10 @@ android {
         applicationId = "com.security.aegisscan"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 4
+        versionName = "1.2.0"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -75,9 +77,19 @@ dependencies {
     implementation(libs.retrofit.converter.gson)
     implementation(libs.okhttp.logging.interceptor)
 
-    // Local storage (API key)
+    // Local storage (API key & whitelist)
     implementation(libs.androidx.datastore.preferences)
 
     // Image loading (app icons)
     implementation(libs.coil.compose)
+
+    // Unit Testing (JVM)
+    testImplementation(libs.junit)
+
+    // Instrumented & Compose UI Testing
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

@@ -10,7 +10,7 @@
 | --- | --- |
 | **Nama Aplikasi** | AegisScan |
 | **Package / Application ID** | `com.security.aegisscan` |
-| **Versi Saat Ini** | `1.1.1` (`versionCode = 3`) |
+| **Versi Saat Ini** | `1.2.0` (`versionCode = 4`) |
 | **Bahasa & UI** | Kotlin `2.0.21` + Jetpack Compose (Material 3) |
 | **Arsitektur** | Clean MVVM (`StateFlow` + Coroutines `Dispatchers.IO`) |
 | **Minimum SDK** | API 24 (Android 7.0 Nougat) |
@@ -44,8 +44,9 @@
    - Mengecek hash APK ke 70+ mesin antivirus VirusTotal tanpa pernah mengunggah isi file APK, serta menyediakan tautan langsung ke laporan web VirusTotal.
 8. **Inventaris Hash Backend Lokal (Tersembunyi)**
    - Secara diam-diam menghitung dan menyimpan hash SHA-256 + sidik jari sertifikat penandatangan dari **seluruh aplikasi di perangkat (user + sistem)** ke penyimpanan internal privat aplikasi tanpa ditampilkan di UI/UX.
-9. **Tindakan Cepat**
-   - Pintasan langsung ke halaman **App Info Android** (`Settings.ACTION_APPLICATION_DETAILS_SETTINGS`) untuk mencabut izin, paksa berhenti, atau uninstall, serta pintasan ke **Pengaturan Aksesibilitas** jika layanan aksesibilitas aktif.
+9. **Tindakan Cepat & Multi-Activity Laporan Audit**
+   - **Explicit Intent (`SecurityReportActivity`):** Tombol **Laporan Audit** di Dashboard membuka halaman ringkasan eksekutif (statistik risiko, daftar aplikasi berisiko tinggi, status audit perangkat) melalui Explicit Intent beserta 8 *extra data*.
+   - **Implicit Intent (`ACTION_SEND`, Settings, Browser):** Bagikan laporan audit teks dalam Bahasa Indonesia via `Intent.createChooser(ACTION_SEND)`, pintasan ke **App Info Android** (`ACTION_APPLICATION_DETAILS_SETTINGS`), **Pengaturan Aksesibilitas**, menu **Pengaturan Perangkat**, serta laporan web VirusTotal (`ACTION_VIEW`).
 
 ---
 
@@ -65,6 +66,8 @@ Versi dependensi dikelola melalui Version Catalog di `gradle/libs.versions.toml`
 | **HTTP Logging** | `okhttp3:logging-interceptor` (dengan redaksi header `x-apikey`) | `4.12.0` |
 | **Penyimpanan Lokal** | `androidx.datastore:datastore-preferences` | `1.1.1` |
 | **Rendering Ikon** | `io.coil-kt:coil-compose` | `2.7.0` |
+| **Unit Testing (JVM)** | `junit:junit` | `4.13.2` |
+| **Instrumented & UI Testing** | `androidx.test.ext:junit`, `espresso-core`, `compose-ui-test-junit4`, `compose-ui-test-manifest` | `1.2.1` / `3.6.1` / BOM |
 
 ---
 
@@ -92,6 +95,7 @@ AegisScan/
         │   └── values-night/themes.xml       # Tema Dark Mode
         └── java/com/security/aegisscan/
             ├── MainActivity.kt               # Entry point & NavHost (dashboard, detail, settings)
+            ├── SecurityReportActivity.kt     # Activity kedua: Laporan Audit (Explicit + Implicit ACTION_SEND)
             ├── data/
             │   ├── model/
             │   │   ├── ScannedApp.kt         # Model aplikasi, RiskLevel, InstallSourceType, PermissionStatus
@@ -100,8 +104,9 @@ AegisScan/
             │   │   └── VirusTotalResponse.kt # Model JSON respons VirusTotal API v3
             │   ├── scanner/
             │   │   ├── PermissionCatalog.kt  # Katalog 12 izin sensitif + penjelasan Bahasa Indonesia
-            │   │   ├── AppScannerEngine.kt   # Mesin scan paket, sumber instalasi, OEM cert, risk scoring, SHA-256
-            │   │   └── DeviceSecurityAuditor.kt # Auditor 6 poin keamanan perangkat
+            │   │   ├── RiskScoringPolicy.kt  # Kebijakan penilaian risiko murni (JVM-testable)
+            │   │   ├── AppScannerEngine.kt   # Mesin scan paket, sumber instalasi, OEM cert, SHA-256 + Logcat
+            │   │   └── DeviceSecurityAuditor.kt # Auditor 6 poin keamanan perangkat & pure evaluator + Logcat
             │   ├── remote/
             │   │   └── VirusTotalApi.kt      # Retrofit interface GET api/v3/files/{hash}
             │   └── local/
@@ -120,6 +125,11 @@ AegisScan/
                     ├── Color.kt              # Palet Dark Slate, Emerald, Amber, Crimson
                     ├── Theme.kt              # Material 3 Dark/Light scheme & RiskPalette
                     └── Type.kt               # Tipografi aplikasi
+        ├── test/java/com/security/aegisscan/
+        │   ├── RiskScoringUnitTest.kt        # JUnit 4 unit test untuk seluruh skenario RiskScoringPolicy
+        │   └── DeviceSecurityAuditUnitTest.kt# JUnit 4 unit test untuk DeviceSecurityEvaluator & PermissionCatalog
+        └── androidTest/java/com/security/aegisscan/
+            └── AegisScanUiTest.kt            # Compose UI Test + Espresso (Dashboard, Filter, Search, Settings, Report)
 ```
 
 ---
@@ -295,8 +305,48 @@ Hasil kompilasi APK berada di `app/build/outputs/apk/debug/app-debug.apk`. Untuk
 
 ---
 
+## Pengujian & Debugging
+
+### 1. Unit Testing (JUnit 4 — JVM)
+Menjalankan seluruh unit test murni (`RiskScoringUnitTest` dan `DeviceSecurityAuditUnitTest`) tanpa perlu emulator:
+```powershell
+.\gradlew.bat testDebugUnitTest
+```
+- `RiskScoringUnitTest`: Menguji 10 skenario kebijakan penilaian risiko (OEM verified, sideloaded kritis/aksesibilitas/admin/hidden/non-kritis, toko resmi kombinasi aksesibilitas+SMS, ≥ 3 izin kritis aktif, 1–2 izin kritis aktif, ≥ 4 izin sensitif biasa aktif, hingga izin wajar).
+- `DeviceSecurityAuditUnitTest`: Menguji evaluasi usia patch keamanan Android (`<= 120`, `121–365`, `> 365` hari, dan format tidak valid), kunci layar, USB Debugging, layanan aksesibilitas/admin aktif, kelengkapan 12 izin di `PermissionCatalog`, serta format teks laporan bagikan.
+
+### 2. UI Testing (Jetpack Compose UI Test + Espresso)
+Memastikan APK instrumented test terkompilasi:
+```powershell
+.\gradlew.bat assembleDebugAndroidTest
+```
+Menjalankan seluruh UI test di emulator atau perangkat Android yang terhubung via ADB:
+```powershell
+.\gradlew.bat connectedDebugAndroidTest
+```
+`AegisScanUiTest` memverifikasi komponen inti Dashboard, pergantian filter chip (`chip_filter_all`, `chip_filter_high`, `chip_filter_medium`, `chip_filter_low`, `chip_filter_sideloaded`), input pencarian (`input_search`), navigasi ke Pengaturan (`btn_open_settings`, `input_vt_api_key`, `btn_save_api_key`, `btn_toggle_api_key`), serta peluncuran Explicit Intent ke `SecurityReportActivity` (`btn_open_report`, `report_title`, `btn_share_report`, `btn_back_report`).
+
+### 3. Debugging Support (Structured Logcat)
+Untuk memantau alur eksekusi di **Android Studio Logcat**, gunakan filter `tag:AegisScan.` (atau melalui CLI: `adb logcat -s AegisScan.Scanner AegisScan.Audit AegisScan.Intent`):
+
+| Tag Logcat | Sumber | Informasi yang Dicatat |
+| --- | --- | --- |
+| `AegisScan.Scanner` | `AppScannerEngine.kt` | Jumlah paket terpasang/user, durasi scan (ms), ringkasan jumlah High/Medium/Low/Sideloaded |
+| `AegisScan.Audit` | `DeviceSecurityAuditor.kt` | Ringkasan hasil 6 poin audit perangkat (`safe`, `warning`, `danger`, `overall`) |
+| `AegisScan.Intent` | `MainActivity.kt`, `DashboardScreen.kt`, `AppDetailScreen.kt`, `SecurityReportActivity.kt` | Peluncuran Explicit Intent ke `SecurityReportActivity` dan Implicit Intent (`ACTION_SEND`, Settings, `ACTION_VIEW`) |
+
+> **Keamanan Logcat:** API Key VirusTotal dan data sensitif pengguna tidak pernah dicatat ke Logcat, dan header `x-apikey` disensor otomatis di OkHttp interceptor.
+
+---
+
 ## Riwayat Versi (Changelog)
 
+- **v1.2.0 (`versionCode = 4`)**
+  - Menambahkan arsitektur Multi-Activity dengan `SecurityReportActivity` (dibuka via Explicit Intent dengan 8 data ekstra dari Dashboard) dan fitur bagikan laporan via Implicit Intent `ACTION_SEND`.
+  - Menambahkan filter chip `Aman` (`LOW`) dan `testTag` pada komponen UI kunci.
+  - Mengekstrak `RiskScoringPolicy` dan `DeviceSecurityEvaluator` sebagai pure Kotlin logic untuk pengujian JVM.
+  - Menambahkan Unit Testing JUnit 4 (`RiskScoringUnitTest`, `DeviceSecurityAuditUnitTest`) dan Instrumented Compose UI Testing (`AegisScanUiTest`).
+  - Menambahkan structured Logcat (`AegisScan.Scanner`, `AegisScan.Audit`, `AegisScan.Intent`).
 - **v1.1.1 (`versionCode = 3`)**
   - Menambahkan inventaris hash backend lokal tersembunyi (`AppHashInventoryRepository`) untuk seluruh aplikasi terpasang (user + sistem) mencakup `apk_sha256` & `signing_cert_sha256` dengan caching inkremental dan penulisan atomik.
   - Integrasi cache hash otomatis untuk mempercepat tampilan hash di halaman Detail Aplikasi.

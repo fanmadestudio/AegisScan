@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -620,6 +621,7 @@ private fun ActionsCard(app: ScannedApp) {
 }
 
 private fun openAppSettings(context: Context, packageName: String) {
+    Log.i("AegisScan.Intent", "Launching Implicit Intent -> ACTION_APPLICATION_DETAILS_SETTINGS (package=$packageName)")
     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
         data = Uri.fromParts("package", packageName, null)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -627,26 +629,29 @@ private fun openAppSettings(context: Context, packageName: String) {
     try {
         context.startActivity(intent)
     } catch (_: ActivityNotFoundException) {
-        // Perangkat tanpa halaman info aplikasi.
+        Log.w("AegisScan.Intent", "No activity found for ACTION_APPLICATION_DETAILS_SETTINGS")
     }
 }
 
 private fun openIntentAction(context: Context, action: String) {
+    Log.i("AegisScan.Intent", "Launching Implicit Intent -> $action")
     val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     try {
         context.startActivity(intent)
     } catch (_: ActivityNotFoundException) {
-        // Tidak tersedia pada ROM perangkat ini.
+        Log.w("AegisScan.Intent", "No activity found for action=$action")
     }
 }
 
 internal fun openUrl(context: Context, url: String) {
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+    val uri = Uri.parse(url)
+    Log.i("AegisScan.Intent", "Launching Implicit Intent -> ACTION_VIEW (host=${uri.host})")
+    val intent = Intent(Intent.ACTION_VIEW, uri).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     try {
         context.startActivity(intent)
     } catch (_: ActivityNotFoundException) {
-        // Tidak ada browser terpasang.
+        Log.w("AegisScan.Intent", "No browser found for ACTION_VIEW")
     }
 }

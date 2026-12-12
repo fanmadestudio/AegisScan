@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -92,7 +93,10 @@ fun SettingsScreen(
             TopAppBar(
                 title = { Text("Pengaturan", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("btn_back_settings")
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
                     }
                 },
@@ -206,13 +210,18 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = input,
                         onValueChange = { input = it },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_vt_api_key"),
                         label = { Text("API Key") },
                         singleLine = true,
                         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         trailingIcon = {
-                            IconButton(onClick = { visible = !visible }) {
+                            IconButton(
+                                onClick = { visible = !visible },
+                                modifier = Modifier.testTag("btn_toggle_api_key")
+                            ) {
                                 Icon(
                                     imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                                     contentDescription = if (visible) "Sembunyikan API Key" else "Tampilkan API Key"
@@ -231,7 +240,9 @@ fun SettingsScreen(
                                 )
                             }
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("btn_save_api_key"),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Text("Simpan")
